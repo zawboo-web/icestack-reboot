@@ -45,6 +45,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 @keyframes pop{from{transform:scale(1.5)}}
 #aim{position:absolute;left:50%;top:calc(100px + var(--st));transform:translateX(-50%);background:#0a1628e6;border-radius:16px;padding:10px 20px 14px;text-align:center;font-weight:700;white-space:nowrap}#aim .gauge i{background:var(--bad)}
 #hud.aiming .toast,#hud.aiming .combo{visibility:hidden}
+#held{position:fixed;left:0;top:0;width:104px;background:#2a0f4ce6;border-radius:12px;padding:4px 10px 9px;text-align:center;font-size:15px;font-weight:700;white-space:nowrap}#held .gauge i{background:#e08bff}
 .skills{position:absolute;left:50%;bottom:calc(16px + var(--sb));transform:translateX(-50%);display:flex;gap:8px}
 .sk{position:relative;display:flex;align-items:center;gap:10px;background:#0a1628c9;border-radius:14px;padding:8px 12px;color:#b9d3e6;min-width:132px}
 .sk svg{width:28px;height:28px;flex:none}.sk div{flex:1}.sk b{display:block;font-size:14px;line-height:1.3;white-space:nowrap}
@@ -118,6 +119,7 @@ dl{display:flex;gap:30px;justify-content:center}dt{color:var(--mist);font-size:1
 @media(min-width:901px){.toast{left:calc(16px + var(--sl));top:calc(212px + var(--st));transform:translate(-8px,0);max-width:250px;text-align:left;padding:12px 16px 14px}.toast.on{transform:none}.toast b{font-size:21px}.toast span{font-size:15px}#aim{top:auto;bottom:calc(84px + var(--sb))}}
 @media(max-width:900px){.sk .key{display:none}.sk{min-width:0;padding:8px}}
 @media(max-height:480px){.toast{top:auto;bottom:calc(10px + var(--sb));max-width:44vw;padding:6px 16px 8px}.toast b{font-size:17px}.toast span{font-size:13px}#aim{top:calc(14px + var(--st))}.tl .score{font-size:24px}.scr{justify-content:flex-start;gap:10px}#title{justify-content:space-between}.how{font-size:13px;gap:6px 24px}.how svg{width:40px;height:40px}.how section{grid-template-columns:40px 1fr}.how b{font-size:14px}h2{font-size:24px}#pad{--u:52px}.tb{height:52px}.acts{grid-template-columns:repeat(3,62px)}.final{font-size:46px}.menu p{display:none}.menu{flex-direction:row}.btn,.btn.go{font-size:18px;min-width:150px;padding:9px 18px}.logo span{--s:clamp(34px,13vh,60px)}}
+@media(max-width:640px){.how{gap:6px}.ctl{line-height:1.8}#how{gap:12px}}
 @media(prefers-reduced-motion:reduce){.logo span,.vig.warn{animation:none}}
 </style>
 </head>
@@ -127,6 +129,7 @@ dl{display:flex;gap:30px;justify-content:center}dt{color:var(--mist);font-size:1
 <div id="hud" class="off">
   <div class="tl"><div class="score num" id="score">0</div><div class="best num">สูงสุด <span id="best">0</span></div><div class="lives" id="lives"></div><div id="stack" class="num">กองสูง <b id="stackN"></b><span class="gauge"><i id="stackBar"></i></span></div></div>
   <div id="aim" hidden>เลือกเป้า Burst แล้วกดอีกครั้ง<span class="gauge"><i id="aimBar"></i></span></div>
+  <div id="held" hidden>ติดกับดัก<span class="gauge"><i id="heldBar"></i></span></div>
   <div class="combo" id="combo"><b id="comboN"></b><div class="bar"><i id="comboBar"></i></div></div>
   <div class="tr"><div class="lvl"><b>เลเวล <span id="level" class="num">1</span></b><span class="gauge"><i id="lvBar"></i></span></div>
     <button class="ib" data-act="mute" aria-label="ปิดหรือเปิดเสียง"></button><button class="ib" data-act="pause" aria-label="หยุดเกม"></button></div>
@@ -215,6 +218,15 @@ const CONFIG = {
     heavy:  { level: 3, chance: 0.08 },
     bomb:   { level: 4, chance: 0.08 },
   },
+  // กับดักน้ำแข็ง: โผล่สุ่มช่วงท้ายเกม เหยียบแล้วขยับไม่ได้ชั่วครู่
+  trap: {
+    level: 5,                              // เริ่มโผล่ที่เลเวลนี้
+    first: 2, every: [7, 12],              // วินาทีก่อนอันแรก และช่วงห่างแบบสุ่มของอันถัดไป
+    warn: 1.0, life: 10,                   // เวลาเตือนก่อนทำงาน และเวลาที่ค้างอยู่ก่อนหายไป
+    hold: [1, 3],                          // ถูกรั้งไว้นานเท่าไร (สุ่มในช่วงนี้)
+    perLevels: 3, max: 3,                  // มีพร้อมกันได้ 1 อัน เพิ่ม 1 อันทุก perLevels เลเวล ไม่เกิน max
+    away: 2,                               // ไม่โผล่ใกล้ผู้เล่นกว่านี้ (นับช่องแบบเดิน)
+  },
   score: { push: 5, paidPushes: 3, lines: [0, 100, 300, 700, 1200] },   // ก้อนหนึ่งให้แต้มเข็นได้ไม่เกิน paidPushes ครั้ง กันปั๊มแต้ม
   chain: { max: 6, timer: [[0.3, 4], [0.6, 5.5], [0.8, 7], [1, 9]] },   // [กองสูงไม่เกิน, วินาที]
 };
@@ -253,6 +265,7 @@ class Game {
     this.dashes = config.dash.charges; this.dashT = 0; this.dashing = null; this.dashBuf = 0;
     this.charge = 0; this.aim = null; this.meter = 0; this.freezeT = 0;
     this.spawnT = config.pace.firstDrop;
+    this.traps = []; this.trapT = config.trap.first; this.held = null;   // held = { t, t0, trap } ตอนติดกับดัก
     this.hold = -1; this.climb = false; this.buffer = null; this.lean = 0; this.leanDir = -1; this.afterPush = false; this.lastHold = -1;
     const c = this.N >> 1;
     this.player = { x: c, z: c, px: c, pz: c, py: 0, v: 0, dir: 1, move: null, inv: 0, hp: config.player.hp, busy: 0 };
@@ -319,6 +332,7 @@ class Game {
   /** พุ่ง: เร็วขึ้น 2.2 เท่า เข็นไกลขึ้น 1 ช่อง เข็นก้อนเหนียวได้ และลงจากที่สูงได้ */
   dash() {
     if (this.over || this.aim) return false;
+    if (this.held) { this.emit('heldMiss'); return false; }
     if (this.dashes <= 0) { this.emit('dashMiss'); return false; }
     this.dashBuf = this.cfg.player.buffer; return true;
   }
@@ -500,6 +514,7 @@ class Game {
     if (this.freezeT > 0) { world = 0; if ((this.freezeT -= dt) <= 0) { this.freezeT = 0; this.emit('freezeEnd'); } }
     else if (this.aim) world = dt * C.burst.aimSlow;
     if (this.aim && (this.aim.t -= dt) <= 0) this.fire();
+    this.updateTraps(world, dt);
     this.updatePlayer(dt);
     this.updateBlocks(dt);
     if (world) this.updateFallers(world);
@@ -521,7 +536,12 @@ class Game {
     if (p.move) { p.move.t += dt / p.move.dur; if (p.move.t >= 1) { carry = (p.move.t - 1) * p.move.dur; this.endMove(); } }
     if (this.dashBuf > 0) this.dashBuf -= dt;
     if (this.dashing && ((this.dashing.t -= dt) <= 0 || this.dashing.left <= 0) && !p.move) this.dashing = null;
-    if (!p.move && !this.aim && p.busy <= 0 && p.py - this.height(p.x, p.z) < 0.3) {
+    if (!p.move && !this.held && !this.dashing && p.inv <= 0 && Math.abs(p.py - this.height(p.x, p.z)) < 0.05) {   // พุ่งข้ามได้ แต่ถ้าหยุดบนกับดักก็ติด
+      const t = this.traps.find(t => t.x === p.x && t.z === p.z && t.warn <= 0 && this.trapOk(t)); if (t) this.catchPlayer(t);
+    }
+    if (this.held) {   // ติดกับดัก: หันได้ (ใช้ค้อน Burst Freeze ได้) แต่เดินไม่ได้
+      const d = this.buffer ? this.buffer.dir : this.hold; if (!this.aim && d >= 0 && d !== p.dir) { p.dir = d; this.emit('turn'); }
+    } else if (!p.move && !this.aim && p.busy <= 0 && p.py - this.height(p.x, p.z) < 0.3) {
       const b = this.buffer;
       if (this.dashing) { if (this.act(this.dashing.dir, false)) this.dashing && this.dashing.left--; else this.dashing = null; }
       else if (this.dashBuf > 0) this.tryDash();
@@ -613,7 +633,7 @@ class Game {
   }
   /** โดนทับ: เสียหัวใจและกระเด็นไปช่องข้าง ๆ คืนค่า true ถ้าก้อนแตกเพราะไม่มีที่ให้กระเด็น */
   hit(f, i) {
-    const p = this.player; this.dashing = null; this.buffer = null; this.dashBuf = 0;
+    const p = this.player; this.dashing = null; this.buffer = null; this.dashBuf = 0; this.release();   // โดนทับแล้วหลุดจากกับดัก
     if (this.hurt(f, i)) return true;
     const m = p.move, ok = ([dx, dz]) => { const x = p.x + dx, z = p.z + dz; return this.inside(x, z) && this.height(x, z) <= p.py + 0.01 && !this.moving(x, z) && !this.fallerBelow(x, z, p.py + 2) && !this.fallers.some(o => o !== f && o.block.x === x && o.block.z === z); };
     // กำลังเดินเข้ามาก็เด้งกลับทางเดิม นอกนั้นสุ่มทิศ
@@ -706,6 +726,41 @@ class Game {
     }
   }
 
+  /* ---------- กับดัก: อยู่บนยอดกองหรือบนพื้น มีก้อนมาทับหรือพื้นหายไปก็พัง ---------- */
+  trapOk(t) { return this.height(t.x, t.z) === t.y && !this.moving(t.x, t.z); }
+  trapMax() { const C = this.cfg.trap; return this.level < C.level ? 0 : Math.min(C.max, 1 + Math.floor((this.level - C.level) / C.perLevels)); }
+  updateTraps(world, dt) {
+    const C = this.cfg.trap;
+    if (this.held && (this.held.t -= dt) <= 0) this.release();
+    for (const t of this.traps) {
+      if (t.gone) continue;
+      if (!this.trapOk(t)) { t.gone = true; if (this.held && this.held.trap === t) this.held = null; this.emit('trapBreak', { x: t.x, y: t.y, z: t.z }); continue; }
+      if (this.held && this.held.trap === t) continue;
+      if (t.warn > 0) { if ((t.warn -= world) <= 0) this.emit('trapReady', { x: t.x, y: t.y, z: t.z }); } else if ((t.life -= world) <= 0) t.gone = true;
+    }
+    if (this.traps.some(t => t.gone)) this.traps = this.traps.filter(t => !t.gone);
+    if (!this.spawning || this.traps.length >= this.trapMax() || (this.trapT -= world) > 0) return;
+    this.trapT = C.every[0] + (C.every[1] - C.every[0]) * this.rng();
+    // สุ่มจากช่องที่ผู้เล่นเดินไปเหยียบได้จริง ไม่ใกล้ตัวเกินไป และไม่ใช่จุดที่น้ำแข็งกำลังจะตก
+    const p = this.player, h = this.height(p.x, p.z), cells = [];
+    this.cols.forEach((c, i) => {
+      const x = i % this.N, z = (i / this.N) | 0;
+      if (Math.abs(x - p.x) + Math.abs(z - p.z) < C.away || Math.abs(c.length - h) > 1 || c.length >= this.H || this.moving(x, z)) return;
+      if (this.fallers.some(f => f.block.x === x && f.block.z === z) || this.traps.some(t => t.x === x && t.z === z)) return;
+      cells.push([x, z]);
+    });
+    if (cells.length) this.spawnTrap(...cells[(this.rng() * cells.length) | 0]);
+  }
+  spawnTrap(x, z) {
+    const C = this.cfg.trap, t = { id: this.nextId++, x, z, y: this.height(x, z), warn: C.warn, life: C.life, gone: false };
+    this.traps.push(t); this.emit('trap', { x, y: t.y, z }); return t;
+  }
+  catchPlayer(t) {
+    const [a, b] = this.cfg.trap.hold, d = a + (b - a) * this.rng();
+    this.held = { t: d, t0: d, trap: t }; this.dashBuf = 0; this.buffer = null; this.emit('caught', { x: t.x, y: t.y, z: t.z, time: d });
+  }
+  release() { if (!this.held) return; this.held.trap.gone = true; this.held = null; this.emit('free'); }
+
   /* ---------- ตัวปล่อยน้ำแข็ง ---------- */
   updateSpawner(dt) {
     this.spawnT -= dt;
@@ -716,6 +771,7 @@ class Game {
   drop() {
     const S = this.cfg.spawn, p = this.player, busy = new Set(this.fallers.map(f => f.block.x + f.block.z * this.N));
     const own = p.x + p.z * this.N;
+    if (this.held) busy.add(own);   // ขยับไม่ได้ จึงไม่ปล่อยน้ำแข็งก้อนใหม่ลงหัว
     let cell = -1;
     const aim = this.trapped() ? S.aimTrapped : Math.min(S.aimMax, S.aimPlayer + S.aimPerLevel * (this.level - 1));
     if (!busy.has(own) && this.rng() < aim) cell = own;
@@ -1029,6 +1085,30 @@ function marker() {
 }
 const dropMarks = Array.from({ length: CONFIG.pace.maxFalling }, marker), hintMarks = Array.from({ length: 6 }, marker), aimMark = marker();
 hintMarks.forEach(m => { m.u.dark.value = 0; m.u.col.value.set(1, 0.72, 0.08); }); aimMark.u.dark.value = 0; aimMark.u.col.value.set(1, 0.15, 0.1);
+/* ---------- กับดัก: หลุมม่วงกับเขี้ยวน้ำแข็งที่หุบเข้าหาตัวเมื่อเหยียบ ---------- */
+const trapView = Array.from({ length: CONFIG.trap.max }, () => {
+  const g = new T.Group(), u = { k: { value: 0 }, on: { value: 0 }, t: U.t };
+  const disc = gh => { const m = new T.Mesh(markGeo, shaderMat({ uniforms: { ...u, gh: { value: gh ? 0.38 : 1 } }, transparent: true, depthWrite: false, depthTest: !gh,
+    vertexShader: 'varying vec2 v;void main(){v=uv-.5;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: `varying vec2 v;uniform float k,on,gh,t;void main(){float d=length(v),R=.46*k,hole=ss(R,R-.03,d),ring=hole*ss(R-.10,R-.07,d);
+      float pl=mix(.5+.5*sin(t*16.),.8+.2*sin(t*5.),on);vec3 c=mix(vec3(.10,.01,.22),vec3(.95,.16,1.25)*(.55+.75*pl),ring);gl_FragColor=vec4(c,hole*mix(.45+.4*ring,.92,on)*gh);}` }));
+    m.renderOrder = gh ? 5 : 4; m.position.y = 0.035; g.add(m); };
+  disc(false); disc(true);
+  const mat = new T.MeshStandardMaterial({ color: 0xc77dff, emissive: 0x6a1fb0, roughness: 0.3, flatShading: true }), geo = new T.ConeGeometry(0.075, 0.42, 5).translate(0, 0.21, 0);
+  const teeth = Array.from({ length: 8 }, (_, i) => { const a = i * Math.PI / 4, h = new T.Group(), m = new T.Mesh(geo, mat); h.position.set(Math.cos(a) * 0.37, 0, Math.sin(a) * 0.37); h.rotation.y = -a; h.add(m); g.add(h); return m; });
+  g.visible = false; scene.add(g); return { g, u, teeth, id: 0, k: 0, shut: 0 };
+});
+function drawTraps(dt) {
+  trapView.forEach((v, i) => {
+    const t = mode !== 'title' && game.traps[i]; v.g.visible = !!t; if (!t) { v.id = 0; return; }
+    if (v.id !== t.id) { v.id = t.id; v.k = v.shut = 0; }
+    const shut = game.held && game.held.trap === t, on = t.warn <= 0;
+    v.k = damp(v.k, on ? clamp(t.life * 2, 0, 1) : 0.45 + 0.35 * (1 - t.warn / CONFIG.trap.warn), 14, dt); v.shut = damp(v.shut, shut ? 1 : 0, 26, dt);
+    v.g.position.set(W(t.x), t.y, W(t.z)); v.u.k.value = Math.min(1, v.k); v.u.on.value = on ? 1 : 0;
+    const up = on ? v.k : 0.12 * v.k, wob = shut ? Math.sin(U.t.value * 38) * 0.05 : 0;
+    v.teeth.forEach((m, j) => { m.scale.set(1, Math.max(0.01, up * (0.8 + 0.5 * v.shut)), 1); m.rotation.z = -0.35 + 0.8 * v.shut + wob * (j % 2 ? 1 : -1); });
+  });
+}
 const lineFx = Array.from({ length: 12 }, () => { const m = new T.Mesh(new T.BoxGeometry(1, 1, 1), new T.MeshBasicMaterial({ color: 0xf2feff, transparent: true, depthWrite: false })); m.visible = false; m.renderOrder = 6; m.userData.t = 0; scene.add(m); return m; });
 const ceiling = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(N, 0.001, N)), new T.LineBasicMaterial({ color: 0xff5a6a, transparent: true })); ceiling.position.y = H; ceiling.visible = false; scene.add(ceiling);
 
@@ -1135,6 +1215,7 @@ const sfx = (() => {
     hammer: () => { noise(0.1, { v: 0.4, f: 2600, to: 900 }); tone(210, 0.15, { v: 0.35, type: 'square', to: 80 }); }, gain: () => [0, 2, 4, 5].forEach((n, i) => tone(note(n + 2), 0.18, { v: 0.1, type: 'triangle', at: i * 0.06 })),
     dash: () => { noise(0.28, { v: 0.3, f: 900, to: 5200, q: 1.2 }); tone(520, 0.2, { v: 0.08, type: 'square', to: 1300 }); }, heavy: () => { tone(80, 0.3, { v: 0.5, to: 34 }); noise(0.12, { v: 0.3, f: 500, to: 150 }); }, clank: () => { tone(300, 0.12, { v: 0.2, type: 'square', to: 150 }); noise(0.08, { v: 0.25, f: 2200, q: 3 }); }, rumble: () => tone(70, 0.4, { v: 0.25, type: 'sawtooth', to: 40 }),
     burst: () => { tone(140, 0.9, { v: 0.7, to: 24 }); noise(0.8, { v: 0.6, f: 1400, to: 80, type: 'lowpass' }); for (let i = 0; i < 10; i++) tone(note(i + 2, 1046.5), 0.6, { v: 0.06, at: 0.05 + i * 0.045 }); }, freeze: () => { for (let i = 0; i < 8; i++) tone(note(12 - i, 1046.5), 0.4, { v: 0.07, at: i * 0.03 }); noise(0.6, { v: 0.2, f: 7000, to: 2500, q: 2 }); }, unstick: () => { tone(500, 0.12, { v: 0.15, type: 'triangle', to: 1000 }); tone(750, 0.15, { v: 0.12, type: 'triangle', to: 1500, at: 0.07 }); },
+    trap: () => { tone(190, 0.5, { v: 0.16, type: 'triangle', to: 420 }); noise(0.4, { v: 0.1, f: 500, to: 1600, q: 3 }); }, caught: () => { noise(0.07, { v: 0.45, f: 3200, q: 2 }); tone(620, 0.1, { v: 0.22, type: 'square', to: 180 }); tone(130, 0.35, { v: 0.35, to: 60, at: 0.05 }); }, free: () => { noise(0.14, { v: 0.25, f: 2600, to: 5200, q: 2 }); tone(420, 0.16, { v: 0.14, type: 'triangle', to: 880 }); },
     hit: () => { tone(420, 0.4, { v: 0.32, type: 'sawtooth', to: 70 }); noise(0.3, { v: 0.45, f: 1400, to: 250 }); }, deflect: () => noise(0.2, { v: 0.25, f: 4500, to: 2000 }),
     level: () => [0, 2, 3, 5, 7].forEach((n, i) => tone(note(n), 0.3, { v: 0.13, type: 'triangle', at: i * 0.08 })), ui: () => tone(720, 0.07, { v: 0.1, type: 'triangle', to: 960 }),
   };
@@ -1181,6 +1262,7 @@ $('howGrid').innerHTML = [
   [cube(24, 24, '#ff8a5c') + '<circle cx="32" cy="32" r="22" fill="none" stroke="#ff5a6a" stroke-width="3"/><path d="M32 4v12M32 48v12M4 32h12M48 32h12" stroke="#ff5a6a" stroke-width="3"/>', 'Burst เมื่อแตกครบ 3 แถว', 'เล็งแล้วกดอีกครั้งเพื่อลบ 4 ก้อนที่สูงสุดรอบเป้า'],
   ['<g transform="translate(14 14) scale(1.5)" stroke="#7fe8ff" stroke-width="2.4" stroke-linecap="round" fill="none"><path d="M12 2v20M3.5 7l17 10M20.5 7l-17 10"/></g>', 'Freeze เมื่อหลอดเต็ม', 'น้ำแข็งหยุดตก 4 วินาที หลอดเพิ่มจากการเข็นและการแตกแถว'],
   [cube(24, 4) + arr(32, 26, 90) + '<path d="M16 50l16-8 16 8-16 8z" fill="none" stroke="#ff5a6a" stroke-width="3"/>', 'หัวใจหมดหรือกองเต็มคือจบเกม', `โดนน้ำแข็งทับเสียหัวใจ 1 ดวงและกระเด็น มี ${CONFIG.player.hp} ดวงต่อเกม กองสูงเกิน 8 ชั้นก็จบเกมเช่นกัน`],
+  ['<ellipse cx="32" cy="46" rx="26" ry="11" fill="#2a0f4c" stroke="#e08bff" stroke-width="3"/><path d="M10 44l3-16 5 18zM22 50l3-18 5 19zM35 51l4-19 4 18zM47 47l5-18 3 15z" fill="#c77dff"/>', 'กับดัก ตั้งแต่เลเวล ' + CONFIG.trap.level, 'เหยียบแล้วติด 1–3 วินาที พุ่งข้ามได้ หรือเข็นก้อนไปทับให้พัง'],
 ].map(([p, b, t]) => `<section>${pic(p)}<div><b>${b}</b>${t}</div></section>`).join('');
 
 const isPad = () => document.body.classList.contains('pad');
@@ -1205,6 +1287,8 @@ function hud() {
   sk('dash', G.dashes >= C.dash.charges ? 1 : 1 - G.dashT / C.dash.recharge, G.dashes > 0, G.dashes); sk('burst', G.aim ? 1 : G.charge / C.burst.charge, G.charge >= C.burst.charge, G.charge + '/' + C.burst.charge);
   sk('freeze', G.freezeT > 0 ? G.freezeT / C.freeze.time : G.meter, G.meter >= 1 || G.freezeT > 0); sk('hammer', G.hammers > 0 ? 1 : 0, G.hammers > 0, G.hammers); sk('climb', 0, climbKeys.size > 0);
   $('vigF').classList.toggle('on', G.freezeT > 0 && mode !== 'title'); $('aim').hidden = !G.aim; $('hud').classList.toggle('aiming', !!G.aim); if (G.aim) $('aimBar').style.transform = `scaleX(${G.aim.t / C.burst.aim})`;
+  const hd = mode === 'title' || G.over ? null : G.held; $('held').hidden = !hd;
+  if (hd) { $('heldBar').style.transform = `scaleX(${clamp(hd.t / hd.t0, 0, 1)})`; tv.set(W(G.player.x), G.player.py + 1.45, W(G.player.z)).project(camera); $('held').style.transform = `translate(${clamp((tv.x + 1) / 2 * innerWidth, 60, innerWidth - 60)}px,${(1 - tv.y) / 2 * innerHeight}px) translate(-50%,-100%)`; }
   const on = game.comboT > 0 && game.combo > 0 && mode !== 'title'; $('combo').classList.toggle('on', on);
   if (on) { setT('comboN', game.combo > 1 ? 'Chain x' + game.combo : 'ต่อ chain เร็ว!'); $('comboBar').style.transform = `scaleX(${clamp(game.comboT / game.comboMax, 0, 1)})`; }
   $('vigW').classList.toggle('warn', mode === 'play' && game.stack() >= 0.8);
@@ -1391,7 +1475,7 @@ const pads = (() => {
     try { navigator.getGamepads()[id]?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak })?.catch(() => {}); } catch { /* จอยไม่มีมอเตอร์สั่น */ }
   }
   const FEEL = {   // [มอเตอร์หนัก, มอเตอร์เบา, มิลลิวินาที]
-    hit: [1, 0.8, 320], over: [1, 1, 700], burst: [1, 0.9, 420], boom: [0.9, 0.6, 300], heavyHit: [0.5, 0.2, 110], heavyBreak: [0.7, 0.5, 180], hammer: [0.6, 0.4, 130], dash: [0.15, 0.35, 90],
+    hit: [1, 0.8, 320], over: [1, 1, 700], burst: [1, 0.9, 420], boom: [0.9, 0.6, 300], heavyHit: [0.5, 0.2, 110], heavyBreak: [0.7, 0.5, 180], hammer: [0.6, 0.4, 130], dash: [0.15, 0.35, 90], caught: [0.8, 0.5, 220],
   };
   label();
   return {
@@ -1409,6 +1493,7 @@ const tip = (k, b, s) => { if (store.get('tip.' + k, false)) return; store.set('
 let lastSay = null;
 const say = (s, c = '#ffd166') => { if (lastSay) lastSay.t = 9; floatText(s, W(game.player.x), game.player.py + 1.3, W(game.player.z), 18, c); lastSay = floats[floats.length - 1]; };
 const shake = v => { trauma = Math.min(1, trauma + v * (calm ? 0.25 : 1)); };
+const trapBits = (e, n) => { for (let i = 0; i < n; i++) spark(W(e.x), e.y + 0.2, W(e.z), { vx: rnd(-3, 3), vy: rnd(1, 4), vz: rnd(-3, 3), g: 7, s: rnd(0.12, 0.32), life: rnd(0.3, 0.7), r: 0.7, gg: 0.25, b: 1 }); };
 function onEvent(e) {
   pads.feel(e);
   const p = game.player, b = e.block;
@@ -1432,6 +1517,12 @@ function onEvent(e) {
     case 'freezeReady': sfx.play('gain'); tip('freeze', 'Freeze พร้อมแล้ว', isPad() ? 'กด Y หยุดน้ำแข็ง 4 วินาที' : isTouch() ? 'กดปุ่ม Freeze หยุดน้ำแข็ง 4 วินาที' : 'กด R หยุดน้ำแข็ง 4 วินาที'); break;
     case 'freeze': sfx.play('freeze'); punch = 0.6; break; case 'freezeEnd': sfx.play('crack'); break;
     case 'freezeMiss': sfx.play('blocked'); say('หลอด Freeze ยังไม่เต็ม'); break;
+    case 'trap': sfx.play('trap'); break;
+    case 'trapReady': puff(W(e.x), e.y, W(e.z), 6, 0.6); break;
+    case 'caught': sfx.play('caught'); shake(0.35); squash = 1.2; trapBits(e, 18); break;
+    case 'free': sfx.play('free'); trapBits({ x: p.x, y: p.py, z: p.z }, 14); break;
+    case 'trapBreak': sfx.play('crack'); trapBits(e, 16); break;
+    case 'heldMiss': sfx.play('blocked'); lean = 1; break;
     case 'knock': break;
     case 'slideStop': sfx.play('land', 0.5); puff(W(b.x), b.vy, W(b.z), 6, 0.7); break;
     case 'land': { const k = e.soft ? clamp(e.v / 14, 0.15, 0.8) : 1; sfx.play('land', k); if (!e.soft) { shake(b.type === 'heavy' ? 0.3 : 0.12); if (b.type === 'heavy') sfx.play('heavy'); if (b.type === 'bomb') sfx.play('rumble'); if (b.type === 'slick') sfx.play('slide'); } puff(W(b.x), e.y, W(b.z), e.soft ? 4 : 14, e.soft ? 0.6 : 1.2); break; }
@@ -1456,7 +1547,7 @@ function onEvent(e) {
     case 'rescue': sfx.play('gain'); toast('ค้อนฉุกเฉิน 1 อัน', 'ทุบก้อนตรงหน้าเพื่อเปิดทางออก', 2.2); break;
     case 'hit': sfx.play('hit'); shake(0.8); squash = 1.6; freeze = calm ? 0 : 0.09; burst(W(b.x), b.vy + 0.4, W(b.z), b.type, 26, 1.1); $('vig').classList.remove('hit'); void $('vig').offsetWidth; $('vig').classList.add('hit'); break;
     case 'deflect': sfx.play('deflect'); burst(W(b.x), b.vy + 0.4, W(b.z), b.type, 18, 1); break;
-    case 'level': sfx.play('level'); if (e.intro) toast(...INTRO[e.intro], 3.4); else if (e.level % 5 === 0) toast('เลเวล ' + e.level, 'น้ำแข็งตกถี่ขึ้น', 1.4); break;
+    case 'level': sfx.play('level'); if (e.intro) toast(...INTRO[e.intro], 3.4); else if (e.level === CONFIG.trap.level) toast('ระวังกับดัก', 'หลุมสีม่วงโผล่แบบสุ่ม เหยียบแล้วติด 1–3 วินาที พุ่งข้ามหรือเข็นก้อนไปทับได้', 4); else if (e.level % 5 === 0) toast('เลเวล ' + e.level, 'น้ำแข็งตกถี่ขึ้น', 1.4); break;
     case 'over': music.sting('stgr_game_over'); mode = 'dying'; document.body.classList.remove('play'); overT = 1.5; timeScale = 0.35; shake(0.5); break;
   }
 }
@@ -1529,6 +1620,7 @@ function drawHero(dt) {
   const ko = game.over === 'hp' || (m && m.kind === 'knock') || p.inv > CONFIG.player.invuln - 0.6, dashing = dashGlow > 0;
   parts3.xs.forEach(e => { e.visible = ko; }); parts3.eyes.forEach(e => { e.visible = !ko; }); parts3.brows.forEach((e, i) => { const s = i * 2 - 1; e.rotation.z = s * (dashing || pushing ? 0.55 : 0.22); e.position.y = dashing || pushing ? 0.105 : 0.135; });
   if (m && m.kind === 'knock') parts3.body.rotation.x = -0.6 * Math.sin(Math.PI * m.t);
+  if (game.held && !title) { parts3.body.rotation.z = Math.sin(t * 24) * 0.13; parts3.arms[0].rotation.z = -1.5 - Math.sin(t * 24) * 0.5; parts3.arms[1].rotation.z = 1.5 - Math.sin(t * 24) * 0.5; }
   if (dashGlow > 0) { dashGlow -= dt; spark(hero.position.x + rnd(-0.2, 0.2), p.py + rnd(0.1, 0.8), hero.position.z + rnd(-0.2, 0.2), { s: rnd(0.15, 0.35), life: 0.35, r: 0.1, gg: 0.75, b: 1 }); }
   popIn = damp(popIn, 1, 12, dt); rig.scale.set(1.12 * popIn, 1.03 * (2 - popIn) * popIn, 1.12 * popIn);
   const blink = dashing ? 0.45 : (t % 3.4) < 0.12 || squash > 0.7 ? 0.15 : 1; parts3.eyes.forEach(e => { e.scale.y = 0.06 * blink; });
@@ -1594,7 +1686,7 @@ function frame(dt) {
     if (mode === 'dying' && (overT -= dt) <= 0) { timeScale = 1; finish(); }
   }
   const vis = mode === 'pause' || mode === 'how' ? 0 : d;
-  drawCamera(dt); drawIce(dt); drawMarks(); drawHero(vis || 1e-5); drawFx(vis); hud(); tickToast(vis); tickFloats(vis);
+  drawCamera(dt); drawIce(dt); drawMarks(); drawTraps(vis); drawHero(vis || 1e-5); drawFx(vis); hud(); tickToast(vis); tickFloats(vis);
   music.tick(dt, mode === 'how' && howBack === 'pause' ? 'pause' : mode, game.stack());
 }
 function render() {
