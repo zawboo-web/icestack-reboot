@@ -119,6 +119,9 @@ dl{display:flex;gap:30px;justify-content:center}dt{color:var(--mist);font-size:1
 @media(min-width:901px){.toast{left:calc(16px + var(--sl));top:calc(212px + var(--st));transform:translate(-8px,0);max-width:250px;text-align:left;padding:12px 16px 14px}.toast.on{transform:none}.toast b{font-size:21px}.toast span{font-size:15px}#aim{top:auto;bottom:calc(84px + var(--sb))}}
 @media(max-width:900px){.sk .key{display:none}.sk{min-width:0;padding:8px}}
 @media(max-height:480px){.toast{top:auto;bottom:calc(10px + var(--sb));max-width:44vw;padding:6px 16px 8px}.toast b{font-size:17px}.toast span{font-size:13px}#aim{top:calc(14px + var(--st))}.tl .score{font-size:24px}.scr{justify-content:flex-start;gap:10px}#title{justify-content:space-between}.how{font-size:13px;gap:6px 24px}.how svg{width:40px;height:40px}.how section{grid-template-columns:40px 1fr}.how b{font-size:14px}h2{font-size:24px}#pad{--u:52px}.tb{height:52px}.acts{grid-template-columns:repeat(3,62px)}.final{font-size:46px}.menu p{display:none}.menu{flex-direction:row}.btn,.btn.go{font-size:18px;min-width:150px;padding:9px 18px}.logo span{--s:clamp(34px,13vh,60px)}}
+/* จอสัมผัส: ป้ายข้อความอยู่นอกสนาม แนวตั้งวางเหนือปุ่มกด แนวนอนวางใต้ป้ายเลเวล */
+@media(orientation:portrait){body.touch .toast{left:50%;top:auto;bottom:calc(26px + 3*clamp(45px,12.6vw,66px) + var(--sb));max-width:min(94vw,440px);padding:5px 14px 7px;border-radius:14px;text-align:center;transform:translate(-50%,8px)}body.touch .toast.on{transform:translate(-50%,0)}body.touch .toast b{font-size:16px}body.touch .toast span{font-size:13px;line-height:1.4}}
+@media(orientation:landscape){body.touch .toast{left:auto;right:calc(16px + var(--sr));top:calc(84px + var(--st));bottom:auto;width:200px;max-width:26vw;padding:6px 12px 8px;border-radius:14px;text-align:left;transform:translateY(-8px)}body.touch .toast.on{transform:none}body.touch .toast b{font-size:16px}body.touch .toast span{font-size:13px;line-height:1.4}}
 @media(max-width:640px){.how{gap:6px}.ctl{line-height:1.8}#how{gap:12px}}
 @media(prefers-reduced-motion:reduce){.logo span,.vig.warn{animation:none}}
 </style>
@@ -1487,7 +1490,7 @@ const pads = (() => {
 
 /* ---------- เหตุการณ์จากเกม => เอฟเฟกต์ ---------- */
 const INTRO = {
-  sticky: ['ก้อนเหนียวมาแล้ว', 'สีเหลือง เดินชนแล้วจะปีน ต้องพุ่งถึงจะเข็นได้ เอาสองก้อนมาแตะกันจะกลายเป็นก้อนธรรมดา'], heavy: ['ก้อนหนักมาแล้ว', 'สีเทารูปสมอ ดัน 3 ครั้งจะกลายเป็นก้อนธรรมดา ถ้าจะปีนให้กดปุ่มปีน'], bomb: ['ก้อนระเบิดมาแล้ว', 'สีส้มแดง เมื่อแถวแตกจะระเบิด 6 ก้อนที่ติดกัน'],
+  sticky: ['ก้อนเหนียวมาแล้ว', 'สีเหลือง เดินชนจะปีน ต้องพุ่งถึงจะเข็นได้ สองก้อนแตะกันจะเป็นก้อนธรรมดา'], heavy: ['ก้อนหนักมาแล้ว', 'สีเทารูปสมอ ดัน 3 ครั้งจะเป็นก้อนธรรมดา จะปีนให้กดปุ่มปีน'], bomb: ['ก้อนระเบิดมาแล้ว', 'สีส้มแดง เมื่อแถวแตกจะระเบิด 6 ก้อนที่ติดกัน'],
 };
 const tip = (k, b, s) => { if (store.get('tip.' + k, false)) return; store.set('tip.' + k, true); toast(b, s, 3); };
 let lastSay = null;
@@ -1547,7 +1550,7 @@ function onEvent(e) {
     case 'rescue': sfx.play('gain'); toast('ค้อนฉุกเฉิน 1 อัน', 'ทุบก้อนตรงหน้าเพื่อเปิดทางออก', 2.2); break;
     case 'hit': sfx.play('hit'); shake(0.8); squash = 1.6; freeze = calm ? 0 : 0.09; burst(W(b.x), b.vy + 0.4, W(b.z), b.type, 26, 1.1); $('vig').classList.remove('hit'); void $('vig').offsetWidth; $('vig').classList.add('hit'); break;
     case 'deflect': sfx.play('deflect'); burst(W(b.x), b.vy + 0.4, W(b.z), b.type, 18, 1); break;
-    case 'level': sfx.play('level'); if (e.intro) toast(...INTRO[e.intro], 3.4); else if (e.level === CONFIG.trap.level) toast('ระวังกับดัก', 'หลุมสีม่วงโผล่แบบสุ่ม เหยียบแล้วติด 1–3 วินาที พุ่งข้ามหรือเข็นก้อนไปทับได้', 4); else if (e.level % 5 === 0) toast('เลเวล ' + e.level, 'น้ำแข็งตกถี่ขึ้น', 1.4); break;
+    case 'level': sfx.play('level'); if (e.intro) toast(...INTRO[e.intro], 3.4); else if (e.level === CONFIG.trap.level) toast('ระวังกับดัก', 'หลุมสีม่วง เหยียบแล้วติด 1–3 วินาที พุ่งข้ามหรือเข็นก้อนไปทับได้', 4); else if (e.level % 5 === 0) toast('เลเวล ' + e.level, 'น้ำแข็งตกถี่ขึ้น', 1.4); break;
     case 'over': music.sting('stgr_game_over'); mode = 'dying'; document.body.classList.remove('play'); overT = 1.5; timeScale = 0.35; shake(0.5); break;
   }
 }
