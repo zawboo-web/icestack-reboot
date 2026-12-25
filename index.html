@@ -195,7 +195,8 @@ dl{display:flex;gap:30px;justify-content:center}dt{color:var(--mist);font-size:1
 body.turn{position:fixed;left:0;top:0;transform-origin:0 0;--sl:env(safe-area-inset-top,0px);--st:env(safe-area-inset-right,0px);--sr:env(safe-area-inset-bottom,0px);--sb:env(safe-area-inset-left,0px)}
 body:not(.touch) [data-act=turn]{display:none}
 body.turn .dsc{overflow:auto}   /* หน้าที่หมุนแล้ว นิ้วลากตามแกนนอนของเครื่อง ถ้าซ่อนแกนนอนไว้ Chrome จะไม่เลื่อนให้ */
-#title .turn{position:absolute;right:calc(12px + var(--sr));top:calc(12px + var(--st));width:auto;display:flex;align-items:center;gap:7px;padding:0 13px 0 10px;font-size:15px;font-weight:700}
+body.touch #title .turn{display:flex}
+#title .turn{position:absolute;right:calc(12px + var(--sr));top:calc(12px + var(--st));width:auto;align-items:center;gap:7px;padding:0 13px 0 10px;font-size:15px;font-weight:700}
 /* หน้าดูการ์ดทั้งหมด: ใช้หน้าตาการ์ดชุดเดียวกับหน้าเลือก ย่อขยายด้วย --k จาก fitDeck() */
 #deck{padding:var(--st) 0 0;gap:0;overflow:hidden;justify-content:flex-start;align-items:stretch;background:#050d1ff0;font-family:Mitr,var(--font);--ink:#14171f}
 .dhd{flex:none;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px 20px;padding:14px calc(24px + var(--sr)) 14px calc(24px + var(--sl));background:var(--night)}
